@@ -86,7 +86,7 @@ export function getFailedSeeds(vitest: Vitest, test: Test): FailedSeed[] {
   })
 }
 
-// 1 failure can have many seeds. Its error and its replay command are from the replay seed.
+// a single failure can have many seeds. Its error and its replay command are from the replay seed.
 export function getSeedDetails(
   vitest: Vitest,
   test: Test,
@@ -326,7 +326,7 @@ function camelCase(flag: string): string {
   })
 }
 
-// the command stays on 1 line
+// the command stays on a single line
 function escapeLineBreaks(pattern: string): string {
   return pattern.replaceAll('\r', '\\r').replaceAll('\n', '\\n')
 }
