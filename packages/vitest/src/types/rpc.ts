@@ -19,6 +19,12 @@ import type {
   VitestFetchResult,
 } from './general'
 
+export interface BailAdmission {
+  count: number
+  limit: number
+  shouldStop: boolean
+}
+
 export interface RuntimeRPC {
   fetch: (
     id: string,
@@ -66,6 +72,11 @@ export interface RuntimeRPC {
   onCancel: (reason: CancelReason) => void
   // a test that asks is not counted, because its last update can already show it as failed
   getCountOfFailedTests: (excludedTestId?: string) => number
+  /**
+   * Atomically records one failed test against the run's `bail` budget.
+   * The main process keeps the counter so concurrent workers cannot over-issue.
+   */
+  admitBailFailure: (testId?: string) => BailAdmission
 
   snapshotSaved: (snapshot: SnapshotResult) => void
   resolveSnapshotPath: (testPath: string) => string

@@ -11,6 +11,7 @@ import type {
   UserConsoleLog,
 } from '../types/general'
 import type { SourceModuleDiagnostic, SourceModuleLocations } from '../types/module-locations'
+import type { BailAdmission } from '../types/rpc'
 import type { PluginHarness } from './config/pluginHarness'
 import type { Logger } from './logger'
 import type { VitestPackageInstaller } from './packageInstaller'
@@ -228,6 +229,9 @@ export class Vitest {
   private _onClose: (() => Awaitable<void>)[] = []
   private _onSetServer: OnServerRestartHandler[] = []
   private _onCancelListeners = new Set<(reason: CancelReason) => Awaitable<void>>()
+  private _bailAdmission:
+    | { limit: number; count: number; stopped: boolean; testIds: Set<string> }
+    | undefined
   private _onUserTestsRerun: OnTestsRerunHandler[] = []
   private _onFilterWatchedSpecification: ((spec: TestSpecification) => boolean)[] = []
 
@@ -1078,6 +1082,10 @@ export class Vitest {
       await this.runningPromise
       this._onCancelListeners.clear()
       this.isCancelling = false
+      this._bailAdmission =
+        typeof this.config.bail === 'number' && this.config.bail > 0
+          ? { limit: this.config.bail, count: 0, stopped: false, testIds: new Set() }
+          : undefined
 
       // schedule the new run
       this.runningPromise = (async () => {
@@ -1386,6 +1394,27 @@ export class Vitest {
 
     await this.cancelPromise.finally(() => (this.cancelPromise = undefined))
     await this.runningPromise
+  }
+
+  /** @internal */
+  admitBailFailure(testId?: string): BailAdmission {
+    const bail = this._bailAdmission
+    if (!bail) {
+      return { count: 0, limit: 0, shouldStop: false }
+    }
+    if (testId && bail.testIds.has(testId)) {
+      return { count: bail.count, limit: bail.limit, shouldStop: bail.count >= bail.limit }
+    }
+    if (testId) {
+      bail.testIds.add(testId)
+    }
+    bail.count += 1
+    const shouldStop = bail.count >= bail.limit
+    if (shouldStop && !bail.stopped) {
+      bail.stopped = true
+      void this.cancelCurrentRun('test-failure')
+    }
+    return { count: bail.count, limit: bail.limit, shouldStop }
   }
 
   private getSequencer(): TestSequencer {

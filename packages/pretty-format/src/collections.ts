@@ -8,9 +8,39 @@
 
 import type { CompareKeys, Config, Printer, Refs } from './types'
 
+function getPrototypeGetterKeys(object: Record<string, unknown>): Array<string | symbol> {
+  const keys: Array<string | symbol> = []
+  let prototype = Object.getPrototypeOf(object) as object | null
+
+  // Derived fields are usually getters declared on the class prototype.
+  // Stop at Object.prototype to avoid built-in accessors like `__proto__`.
+  while (prototype && prototype !== Object.prototype) {
+    for (const key of Object.getOwnPropertyNames(prototype)) {
+      if (key !== '__proto__' && Object.getOwnPropertyDescriptor(prototype, key)?.get) {
+        keys.push(key)
+      }
+    }
+    for (const key of Object.getOwnPropertySymbols(prototype)) {
+      if (Object.getOwnPropertyDescriptor(prototype, key)?.get) {
+        keys.push(key)
+      }
+    }
+    prototype = Object.getPrototypeOf(prototype)
+  }
+
+  return keys
+}
+
 function getKeysOfEnumerableProperties(object: Record<string, unknown>, compareKeys: CompareKeys) {
   const rawKeys = Object.keys(object)
-  const keys: Array<string | symbol> = compareKeys === null ? rawKeys : rawKeys.sort(compareKeys)
+  const ownKeys = new Set<string | symbol>([...rawKeys, ...Object.getOwnPropertySymbols(object)])
+  const prototypeGetterKeys = getPrototypeGetterKeys(object).filter((key) => !ownKeys.has(key))
+  const stringKeys = [
+    ...rawKeys,
+    ...prototypeGetterKeys.filter((key): key is string => typeof key === 'string'),
+  ]
+  const keys: Array<string | symbol> =
+    compareKeys === null ? stringKeys : stringKeys.sort(compareKeys)
 
   if (Object.getOwnPropertySymbols) {
     for (const symbol of Object.getOwnPropertySymbols(object)) {
@@ -18,6 +48,7 @@ function getKeysOfEnumerableProperties(object: Record<string, unknown>, compareK
         keys.push(symbol)
       }
     }
+    keys.push(...prototypeGetterKeys.filter((key): key is symbol => typeof key === 'symbol'))
   }
 
   return keys

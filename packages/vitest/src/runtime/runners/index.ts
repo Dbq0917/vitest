@@ -156,16 +156,15 @@ export async function resolveTestRunner(
     return originalCancel?.call(testRunner, reason)
   }
 
-  // the runner also calls it after a failed repeat, so that the next repeats and the search do not run
+  // The main process owns the bail counter, so concurrent failures cannot
+  // over-issue the budget or disagree about when the run should stop.
   testRunner._cancelIfBailReached = async (test) => {
-    if (config.bail && !cancelled && test.result?.state === 'fail') {
-      const previousFailures = await rpc().getCountOfFailedTests(test.id)
-      const currentFailures = 1 + previousFailures
-
-      if (currentFailures >= config.bail) {
-        rpc().onCancel('test-failure')
-        testRunner.cancel?.('test-failure')
-      }
+    if (!config.bail || cancelled || test.result?.state !== 'fail') {
+      return
+    }
+    const admission = await rpc().admitBailFailure(test.id)
+    if (admission.shouldStop) {
+      testRunner.cancel?.('test-failure')
     }
   }
 

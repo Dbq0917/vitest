@@ -146,3 +146,40 @@ test.for(['forks', 'threads'] as const)(
     `)
   },
 )
+
+test('bail admits exactly the budgeted serial failures', async () => {
+  const structure = {
+    'bail-three.test.js': `
+      import { test } from 'vitest'
+      for (const i of [1, 2, 3, 4, 5]) {
+        test('case ' + i, () => {
+          throw new Error('boom ' + i)
+        })
+      }
+    `,
+  }
+
+  const first = await runInlineTests(structure, {
+    bail: 3,
+    pool: 'forks',
+    maxWorkers: 1,
+  })
+  expect(first.testTree()).toMatchInlineSnapshot(`
+    {
+      "bail-three.test.js": {
+        "case 1": "failed",
+        "case 2": "failed",
+        "case 3": "failed",
+        "case 4": "pending",
+        "case 5": "pending",
+      },
+    }
+  `)
+
+  const second = await runInlineTests(structure, {
+    bail: 3,
+    pool: 'threads',
+    maxWorkers: 1,
+  })
+  expect(second.testTree()).toEqual(first.testTree())
+})

@@ -288,6 +288,9 @@ export function createMethodsRPC(
     getCountOfFailedTests(excludedTestId) {
       return vitest.state.getCountOfFailedTests(excludedTestId)
     },
+    admitBailFailure(testId) {
+      return vitest.admitBailFailure(testId)
+    },
 
     ensureModuleGraphEntry(id, importer) {
       const filepath = id.startsWith('file:') ? fileURLToPath(id) : id
